@@ -1,0 +1,109 @@
+from config import TOP_K_RESULTS
+from ollama_client import generate_answer, generate_embedding
+from vector_store import search_similar_chunks, get_collection_count
+
+
+def format_retrieved_context(results: dict) -> str:
+    """
+    Formats retrieved ChromaDB results into readable context for the LLM.
+    """
+    documents = results.get("documents", [[]])[0]
+    metadatas = results.get("metadatas", [[]])[0]
+    distances = results.get("distances", [[]])[0]
+
+    context_blocks = []
+
+    for index, document in enumerate(documents):
+        metadata = metadatas[index]
+        distance = distances[index] if distances else None
+
+        source = metadata.get("source", "unknown")
+        page = metadata.get("page", "unknown")
+        chunk_index = metadata.get("chunk_index", "unknown")
+
+        block = f"""
+[Context {index + 1}]
+Source: {source}
+Page: {page}
+Chunk: {chunk_index}
+Distance: {distance}
+
+{document}
+"""
+        context_blocks.append(block.strip())
+
+    return "\n\n---\n\n".join(context_blocks)
+
+
+def build_rag_prompt(question: str, context: str) -> str:
+    """
+    Builds the final prompt sent to the local LLM.
+    """
+    return f"""
+You are an industrial technical assistant specialized in reliability-centered maintenance,
+maintenance engineering, industrial equipment, technical manuals, and operational procedures.
+
+Answer the user's question using only the provided context.
+
+Rules:
+- If the context does not contain enough information, say so clearly.
+- Do not invent procedures, specifications, or safety instructions.
+- Be concise but technically useful.
+- Mention the source page numbers when relevant.
+- Structure the answer in a practical way for an engineer or technician.
+
+Context:
+{context}
+
+User question:
+{question}
+
+Answer:
+"""
+
+
+def answer_question(question: str, top_k: int = TOP_K_RESULTS) -> dict:
+    """
+    Runs the complete RAG flow:
+    - embeds the user question
+    - retrieves similar chunks
+    - builds prompt
+    - generates answer
+    """
+    if get_collection_count() == 0:
+        raise RuntimeError(
+            "The vector database is empty. Run python src/ingest.py before asking questions."
+        )
+
+    question_embedding = generate_embedding(question)
+
+    results = search_similar_chunks(
+        query_embedding=question_embedding,
+        n_results=top_k,
+    )
+
+    context = format_retrieved_context(results)
+    prompt = build_rag_prompt(question=question, context=context)
+    answer = generate_answer(prompt)
+
+    return {
+        "question": question,
+        "answer": answer,
+        "context": context,
+        "raw_results": results,
+    }
+
+
+if __name__ == "__main__":
+    test_question = "What is reliability-centered maintenance and why is it useful?"
+
+    response = answer_question(test_question)
+
+    print("\n--- QUESTION ---\n")
+    print(response["question"])
+
+    print("\n--- ANSWER ---\n")
+    print(response["answer"])
+
+    print("\n--- RETRIEVED CONTEXT ---\n")
+    print(response["context"][:3000])

@@ -15,7 +15,7 @@ def format_retrieved_context(results: dict) -> str:
 
     for index, document in enumerate(documents):
         metadata = metadatas[index]
-        distance = distances[index] if distances else None
+        distance = distances[index] if index < len(distances) else None
 
         source = metadata.get("source", "unknown")
         page = metadata.get("page", "unknown")
@@ -33,6 +33,41 @@ Distance: {distance}
         context_blocks.append(block.strip())
 
     return "\n\n---\n\n".join(context_blocks)
+
+
+def extract_retrieved_sources(results: dict) -> list[dict]:
+    """
+    Extracts structured source metadata from ChromaDB retrieval results.
+
+    This allows the CLI and Streamlit app to display reliable citations
+    directly from vector database metadata instead of depending only on
+    the LLM's generated citation text.
+    """
+    metadatas = results.get("metadatas", [[]])[0]
+    distances = results.get("distances", [[]])[0]
+    documents = results.get("documents", [[]])[0]
+
+    sources = []
+
+    for index, metadata in enumerate(metadatas):
+        source = metadata.get("source", "unknown")
+        page = metadata.get("page", "unknown")
+        chunk_index = metadata.get("chunk_index", "unknown")
+        distance = distances[index] if index < len(distances) else None
+        preview = documents[index][:250] if index < len(documents) else ""
+
+        sources.append(
+            {
+                "rank": index + 1,
+                "source": source,
+                "page": page,
+                "chunk_index": chunk_index,
+                "distance": distance,
+                "preview": preview,
+            }
+        )
+
+    return sources
 
 
 def build_rag_prompt(question: str, context: str) -> str:
@@ -64,6 +99,7 @@ User question:
 Answer:
 """
 
+
 def answer_question(question: str, top_k: int = TOP_K_RESULTS) -> dict:
     """
     Runs the complete RAG flow:
@@ -85,6 +121,8 @@ def answer_question(question: str, top_k: int = TOP_K_RESULTS) -> dict:
     )
 
     context = format_retrieved_context(results)
+    retrieved_sources = extract_retrieved_sources(results)
+
     prompt = build_rag_prompt(question=question, context=context)
     answer = generate_answer(prompt)
 
@@ -92,6 +130,7 @@ def answer_question(question: str, top_k: int = TOP_K_RESULTS) -> dict:
         "question": question,
         "answer": answer,
         "context": context,
+        "retrieved_sources": retrieved_sources,
         "raw_results": results,
     }
 
@@ -106,6 +145,16 @@ if __name__ == "__main__":
 
     print("\n--- ANSWER ---\n")
     print(response["answer"])
+
+    print("\n--- RETRIEVED SOURCES ---\n")
+    for source in response["retrieved_sources"]:
+        print(
+            f"Rank {source['rank']} | "
+            f"Source: {source['source']} | "
+            f"Page: {source['page']} | "
+            f"Chunk: {source['chunk_index']} | "
+            f"Distance: {source['distance']}"
+        )
 
     print("\n--- RETRIEVED CONTEXT ---\n")
     print(response["context"][:3000])

@@ -41,6 +41,26 @@ def main() -> None:
     print("=" * 80)
     print(response["answer"].strip())
 
+    print("\n" + "=" * 80)
+    print("RETRIEVED SOURCES")
+    print("=" * 80)
+
+    for source in response.get("retrieved_sources", []):
+        distance = source.get("distance")
+
+        if isinstance(distance, float):
+            distance_text = f"{distance:.2f}"
+        else:
+            distance_text = str(distance)
+
+        print(
+            f"Rank {source['rank']} | "
+            f"Source: {source['source']} | "
+            f"Page: {source['page']} | "
+            f"Chunk: {source['chunk_index']} | "
+            f"Distance: {distance_text}"
+        )
+
     if args.show_context:
         print("\n" + "=" * 80)
         print("RETRIEVED CONTEXT")

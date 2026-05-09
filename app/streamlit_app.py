@@ -85,6 +85,11 @@ CUSTOM_CSS = """
         margin-bottom: 0.75rem;
         font-size: 0.9rem;
     }
+
+    .source-preview {
+        color: #CBD5E1;
+        font-size: 0.85rem;
+    }
 </style>
 """
 
@@ -98,6 +103,9 @@ def initialize_session_state() -> None:
 
     if "last_context" not in st.session_state:
         st.session_state.last_context = ""
+
+    if "last_sources" not in st.session_state:
+        st.session_state.last_sources = []
 
 
 def render_header() -> None:
@@ -166,9 +174,9 @@ def render_sidebar() -> tuple[int, bool]:
         )
 
         show_context = st.toggle(
-            "Show retrieved context",
+            "Show full retrieved context",
             value=False,
-            help="Display the source chunks used by the model.",
+            help="Display the full retrieved source chunks used by the model.",
         )
 
         st.divider()
@@ -176,6 +184,7 @@ def render_sidebar() -> tuple[int, bool]:
         if st.button("Clear chat history"):
             st.session_state.messages = []
             st.session_state.last_context = ""
+            st.session_state.last_sources = []
             st.rerun()
 
         st.caption(
@@ -214,11 +223,41 @@ def ask_rag(question: str, top_k: int) -> dict:
         return answer_question(question=question, top_k=top_k)
 
 
+def render_retrieved_sources(sources: list[dict]) -> None:
+    if not sources:
+        return
+
+    with st.expander("Retrieved sources", expanded=True):
+        for source in sources:
+            distance = source.get("distance")
+
+            if isinstance(distance, float):
+                distance_text = f"{distance:.2f}"
+            else:
+                distance_text = str(distance)
+
+            preview = source.get("preview", "")
+
+            st.markdown(
+                f"""
+                <div class="source-box">
+                    <strong>Rank {source.get("rank")}</strong><br>
+                    <strong>Source:</strong> {source.get("source")}<br>
+                    <strong>Page:</strong> {source.get("page")}<br>
+                    <strong>Chunk:</strong> {source.get("chunk_index")}<br>
+                    <strong>Distance:</strong> {distance_text}<br><br>
+                    <div class="source-preview"><em>{preview}...</em></div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
 def render_context(context: str) -> None:
     if not context:
         return
 
-    with st.expander("Retrieved technical context", expanded=False):
+    with st.expander("Full retrieved technical context", expanded=False):
         st.text(context)
 
 
@@ -258,10 +297,12 @@ def main() -> None:
             response = ask_rag(question=user_question, top_k=top_k)
             answer = response["answer"].strip()
             context = response["context"]
+            sources = response.get("retrieved_sources", [])
 
         except Exception as error:
             answer = f"Error while generating answer: {error}"
             context = ""
+            sources = []
 
         st.session_state.messages.append(
             {
@@ -271,9 +312,13 @@ def main() -> None:
         )
 
         st.session_state.last_context = context
+        st.session_state.last_sources = sources
 
         with st.chat_message("assistant"):
             st.markdown(answer)
+
+    if st.session_state.last_sources:
+        render_retrieved_sources(st.session_state.last_sources)
 
     if show_context and st.session_state.last_context:
         render_context(st.session_state.last_context)

@@ -43,16 +43,19 @@ def build_rag_prompt(question: str, context: str) -> str:
 You are an industrial technical assistant specialized in reliability-centered maintenance,
 maintenance engineering, industrial equipment, technical manuals, and operational procedures.
 
-Answer the user's question using only the provided context.
+You must answer the user's question using only the provided context.
 
-Rules:
-- If the context does not contain enough information, say so clearly.
-- Do not invent procedures, specifications, or safety instructions.
-- Be concise but technically useful.
-- Mention the source page numbers when relevant.
-- Structure the answer in a practical way for an engineer or technician.
+Critical rules:
+- Do not use outside knowledge.
+- Do not invent procedures, specifications, safety instructions, page numbers, or sources.
+- If the context does not contain enough information, say: "The provided documents do not contain enough information to answer that confidently."
+- Always cite the source and page number from the retrieved context.
+- Use this exact citation format when possible: (Source: filename.pdf, Page: X)
+- Do not cite generic labels such as [Context 1], [Context 2], or [Context 3].
+- Be concise, practical, and technically useful.
+- Structure the answer for an engineer, technician, or maintenance planner.
 
-Context:
+Retrieved context:
 {context}
 
 User question:
@@ -60,7 +63,6 @@ User question:
 
 Answer:
 """
-
 
 def answer_question(question: str, top_k: int = TOP_K_RESULTS) -> dict:
     """
